@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AK 密码箱</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <!-- 顶部导航 -->
+    <header class="topbar">
+        <div class="topbar-left">
+            <span class="logo-icon-sm">🔐</span>
+            <span class="topbar-title">AK 密码箱</span>
+        </div>
+        <div class="topbar-right">
+            <button class="btn-outline" onclick="logout()">退出登录</button>
+        </div>
+    </header>
+
+    <div class="main-layout">
+        <!-- 左侧分组列表 -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <span>分组</span>
+                <button class="btn-icon" onclick="openAddGroupModal()" title="新建分组">＋</button>
+            </div>
+            <ul class="group-list">
+                <li class="group-item active" data-id="-1" onclick="selectGroup(-1, '全部密码')">
+                    <span>全部</span>
+                </li>
+                <li class="group-item" data-id="0" onclick="selectGroup(0, '未分组')">
+                    <span>未分组</span>
+                </li>
+            </ul>
+            <div class="sidebar-divider"></div>
+            <div class="sidebar-header" style="padding-top:8px;">
+                <span>我的分组</span>
+                <button class="btn-icon" onclick="openAddGroupModal()" title="新建分组">＋</button>
+            </div>
+            <ul class="group-list" id="group-list"></ul>
+        </aside>
+
+        <!-- 右侧密码列表 -->
+        <main class="content">
+            <div class="content-header">
+                <h2 id="group-title">全部密码</h2>
+                <div style="display:flex;gap:8px;">
+                    <button class="btn-outline" id="batch-btn" onclick="toggleBatchMode()">批量操作</button>
+                    <button class="btn-primary" onclick="openAddAKModal()">＋ 添加密码</button>
+                </div>
+            </div>
+
+            <!-- 批量操作工具栏 -->
+            <div id="batch-toolbar" style="display:none;" class="batch-toolbar">
+                <span id="batch-count">已选 0 条</span>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <select id="batch-group-select" class="batch-select">
+                        <option value="">选择目标分组</option>
+                        <option value="0">移出分组（未分组）</option>
+                    </select>
+                    <button class="btn-primary" onclick="batchMoveGroup()">移动到分组</button>
+                    <button class="btn-outline" onclick="toggleBatchMode()">取消</button>
+                </div>
+            </div>
+
+            <div id="ak-list" class="ak-grid"></div>
+        </main>
+    </div>
+
+    <!-- 添加密码弹窗 -->
+    <div class="modal-overlay" id="add-ak-modal" style="display:none;">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 id="ak-modal-title">添加密码</h3>
+                <button class="btn-icon" onclick="closeModal('add-ak-modal')">✕</button>
+            </div>
+            <div class="form-group">
+                <label>网站/应用名称 *</label>
+                <input type="text" id="ak-sitename" placeholder="例：GitHub">
+            </div>
+            <div class="form-group">
+                <label>账号 *</label>
+                <input type="text" id="ak-account" placeholder="邮箱或用户名" autocomplete="off">
+            </div>
+            <div class="form-group">
+                <label>密码 *</label>
+                <div class="input-with-btn">
+                    <input type="password" id="ak-password" placeholder="密码" autocomplete="new-password">
+                    <button class="btn-icon-sm" onclick="togglePwd('ak-password')">👁</button>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>网址</label>
+                <input type="text" id="ak-url" placeholder="https://...">
+            </div>
+            <div class="form-group">
+                <label>备注</label>
+                <input type="text" id="ak-note" placeholder="可选备注">
+            </div>
+            <div class="form-group">
+                <label>所属分组</label>
+                <select id="ak-group-id">
+                    <option value="0">未分组</option>
+                </select>
+            </div>
+            <div id="ak-modal-error" class="error-msg" style="display:none;"></div>
+            <div class="modal-footer">
+                <button class="btn-outline" onclick="closeModal('add-ak-modal')">取消</button>
+                <button class="btn-primary" id="ak-submit-btn" onclick="submitAK()">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 添加分组弹窗 -->
+    <div class="modal-overlay" id="add-group-modal" style="display:none;">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>新建分组</h3>
+                <button class="btn-icon" onclick="closeModal('add-group-modal')">✕</button>
+            </div>
+            <div class="form-group">
+                <label>分组名称 *</label>
+                <input type="text" id="group-name" placeholder="例：工作、社交">
+            </div>
+            <div id="group-modal-error" class="error-msg" style="display:none;"></div>
+            <div class="modal-footer">
+                <button class="btn-outline" onclick="closeModal('add-group-modal')">取消</button>
+                <button class="btn-primary" onclick="submitGroup()">创建</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 查看密码弹窗 -->
+    <div class="modal-overlay" id="view-ak-modal" style="display:none;">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 id="view-sitename"></h3>
+                <button class="btn-icon" onclick="closeModal('view-ak-modal')">✕</button>
+            </div>
+            <div class="view-field">
+                <label>账号</label>
+                <div class="copy-row">
+                    <span id="view-account"></span>
+                    <button class="btn-copy" onclick="copyText('view-account')">复制</button>
+                </div>
+            </div>
+            <div class="view-field">
+                <label>密码</label>
+                <div class="copy-row">
+                    <span id="view-password" class="pwd-hidden">••••••••</span>
+                    <button class="btn-icon-sm" onclick="toggleViewPwd()">👁</button>
+                    <button class="btn-copy" onclick="copyText('view-password')">复制</button>
+                </div>
+            </div>
+            <div class="view-field" id="view-url-row">
+                <label>网址</label>
+                <span id="view-url"></span>
+            </div>
+            <div class="view-field" id="view-note-row">
+                <label>备注</label>
+                <span id="view-note"></span>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-danger" onclick="deleteAK()">删除</button>
+                <button class="btn-primary" onclick="editAK()">编辑</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentGroupId = -1;
+        let currentAKId = null;
+        let viewPwdVisible = false;
+        let viewPwdReal = "";
+        let editMode = false;
+        let batchMode = false;
+        let selectedIds = new Set();
+
+        // ========== 初始化 ==========
+        window.onload = async function () {
+            await loadGroups();
+            await loadAKs(-1);
+        };
+
+        // ========== 分组 ==========
+        async function loadGroups() {
+            try {
+                const res = await fetch("/api/ak/get_akgroup");
+                const data = await res.json();
+                if (data.code !== 200) { redirectLogin(); return; }
+
+                const list = document.getElementById("group-list");
+                list.innerHTML = "";
+                data.data.forEach(g => {
+                    const li = document.createElement("li");
+                    li.className = `group-item ${currentGroupId === g.id ? 'active' : ''}`;
+                    li.dataset.id = g.id;
+                    li.onclick = () => selectGroup(g.id, g.groupname);
+                    li.innerHTML = `<span>${g.groupname}</span>`;
+                    list.appendChild(li);
+                });
+            } catch (e) { console.error(e); }
+        }
+
+        function selectGroup(id, name) {
+            currentGroupId = id;
+            document.querySelectorAll(".group-item").forEach(el => el.classList.remove("active"));
+            const activeEl = document.querySelector(`[data-id="${id}"]`);
+            if (activeEl) activeEl.classList.add("active");
+            document.getElementById("group-title").textContent = name || "全部密码";
+            loadAKs(id);
+        }
+
+        async function submitGroup() {
+            const name = document.getElementById("group-name").value.trim();
+            if (!name) { showModalError("group-modal-error", "分组名不能为空"); return; }
+
+            const res = await fetch("/api/ak/add_akgroup", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({groupname: name, add_list: []})
+            });
+            const data = await res.json();
+            if (data.code === 200) {
+                closeModal("add-group-modal");
+                document.getElementById("group-name").value = "";
+                await loadGroups();
+            } else {
+                showModalError("group-modal-error", data.msg);
+            }
+        }
+
+        // ========== 密码列表 ==========
+        async function loadAKs(groupId) {
+            const grid = document.getElementById("ak-list");
+            grid.innerHTML = `<div class="loading">加载中...</div>`;
+            try {
+                const url = groupId === -1 ? "/api/ak/get_ak/all" : `/api/ak/get_ak/${groupId}`;
+                const res = await fetch(url);
+                const data = await res.json();
+
+                if (data.code === 401) { redirectLogin(); return; }
+
+                if (!data.data || data.data.length === 0) {
+                    grid.innerHTML = `<div class="empty-tip">暂无密码，点击右上角添加</div>`;
+                    return;
+                }
+
+                grid.innerHTML = "";
+                data.data.forEach(ak => {
+                    const card = document.createElement("div");
+                    card.className = "ak-card";
+                    card.dataset.id = ak.id;
+                    card.onclick = () => {
+                        if (batchMode) toggleSelect(ak.id, card);
+                        else openViewModal(ak);
+                    };
+                    card.innerHTML = `
+                        <div class="ak-card-check" style="display:none;">
+                            <span class="check-circle" id="check-${ak.id}"></span>
+                        </div>
+                        <div class="ak-card-icon">${ak.sitename.charAt(0).toUpperCase()}</div>
+                        <div class="ak-card-info">
+                            <div class="ak-card-site">${ak.sitename}</div>
+                            <div class="ak-card-account">${ak.account}</div>
+                        </div>
+                    `;
+                    grid.appendChild(card);
+                });
+            } catch (e) {
+                grid.innerHTML = `<div class="empty-tip">加载失败</div>`;
+            }
+        }
+
+        // ========== 查看密码 ==========
+        function openViewModal(ak) {
+            currentAKId = ak.id;
+            viewPwdReal = ak.password;
+            viewPwdVisible = false;
+
+            document.getElementById("view-sitename").textContent = ak.sitename;
+            document.getElementById("view-account").textContent = ak.account;
+            document.getElementById("view-password").textContent = "••••••••";
+            document.getElementById("view-url").textContent = ak.url || "-";
+            document.getElementById("view-note").textContent = ak.note || "-";
+
+            document.getElementById("view-ak-modal").style.display = "flex";
+        }
+
+        function toggleViewPwd() {
+            const el = document.getElementById("view-password");
+            viewPwdVisible = !viewPwdVisible;
+            el.textContent = viewPwdVisible ? viewPwdReal : "••••••••";
+        }
+
+        function copyText(elId) {
+            const el = document.getElementById(elId);
+            const text = elId === "view-password" ? viewPwdReal : el.textContent;
+            navigator.clipboard.writeText(text).then(() => {
+                const btn = el.nextElementSibling;
+                const original = btn.textContent;
+                btn.textContent = "已复制";
+                setTimeout(() => btn.textContent = original, 1500);
+            });
+        }
+
+        async function deleteAK() {
+            if (!confirm("确定要删除这条密码吗？")) return;
+            const res = await fetch(`/api/ak/delete_ak/${currentAKId}`, {method: "DELETE"});
+            const data = await res.json();
+            if (data.code === 200) {
+                closeModal("view-ak-modal");
+                loadAKs(currentGroupId);
+            } else {
+                alert(data.msg);
+            }
+        }
+
+        function editAK() {
+            closeModal("view-ak-modal");
+            // 预填数据到添加弹窗
+            const sitename = document.getElementById("view-sitename").textContent;
+            document.getElementById("ak-sitename").value = sitename;
+            document.getElementById("ak-account").value = document.getElementById("view-account").textContent;
+            document.getElementById("ak-password").value = viewPwdReal;
+            document.getElementById("ak-modal-title").textContent = "编辑密码";
+            editMode = true;
+            document.getElementById("add-ak-modal").style.display = "flex";
+        }
+
+        // ========== 添加/编辑密码 ==========
+        async function openAddAKModal() {
+            editMode = false;
+            currentAKId = null;
+            document.getElementById("ak-modal-title").textContent = "添加密码";
+            ["ak-sitename","ak-account","ak-password","ak-url","ak-note"].forEach(id => {
+                document.getElementById(id).value = "";
+            });
+            document.getElementById("ak-modal-error").style.display = "none";
+            await loadGroupOptions(currentGroupId);
+            document.getElementById("add-ak-modal").style.display = "flex";
+        }
+
+        async function loadGroupOptions(selectedId) {
+            const select = document.getElementById("ak-group-id");
+            select.innerHTML = `<option value="0">未分组</option>`;
+            try {
+                const res = await fetch("/api/ak/get_akgroup");
+                const data = await res.json();
+                if (data.code === 200 && data.data) {
+                    data.data.forEach(g => {
+                        const opt = document.createElement("option");
+                        opt.value = g.id;
+                        opt.textContent = g.groupname;
+                        if (g.id === selectedId) opt.selected = true;
+                        select.appendChild(opt);
+                    });
+                }
+            } catch(e) {}
+            if (selectedId === 0) select.value = "0";
+        }
+
+        async function submitAK() {
+            const sitename = document.getElementById("ak-sitename").value.trim();
+            const account  = document.getElementById("ak-account").value.trim();
+            const password = document.getElementById("ak-password").value;
+            const url      = document.getElementById("ak-url").value.trim();
+            const note     = document.getElementById("ak-note").value.trim();
+
+            if (!sitename || !account || !password) {
+                showModalError("ak-modal-error", "网站名、账号、密码为必填项");
+                return;
+            }
+
+            const btn = document.getElementById("ak-submit-btn");
+            btn.disabled = true;
+
+            const group_id = parseInt(document.getElementById("ak-group-id").value) || 0;
+            const body = {sitename, account, password, url, note, group_id};
+
+            try {
+                let res;
+                if (editMode && currentAKId) {
+                    res = await fetch(`/api/ak/update_ak/${currentAKId}`, {
+                        method: "PUT",
+                        headers: {"Content-Type": "application/json"},
+                        body: JSON.stringify(body)
+                    });
+                } else {
+                    res = await fetch("/api/ak/add_ak", {
+                        method: "POST",
+                        headers: {"Content-Type": "application/json"},
+                        body: JSON.stringify(body)
+                    });
+                }
+                const data = await res.json();
+                if (data.code === 200) {
+                    closeModal("add-ak-modal");
+                    loadAKs(currentGroupId);
+                } else {
+                    showModalError("ak-modal-error", data.msg);
+                }
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        // ========== 工具函数 ==========
+        function openAddGroupModal() {
+            document.getElementById("group-modal-error").style.display = "none";
+            document.getElementById("group-name").value = "";
+            document.getElementById("add-group-modal").style.display = "flex";
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).style.display = "none";
+        }
+
+        function showModalError(id, msg) {
+            const el = document.getElementById(id);
+            el.textContent = msg;
+            el.style.display = "block";
+        }
+
+        function togglePwd(id) {
+            const el = document.getElementById(id);
+            el.type = el.type === "password" ? "text" : "password";
+        }
+
+        function redirectLogin() {
+            window.location.href = "/login";
+        }
+
+        async function logout() {
+            await fetch("/api/auth/logout");
+            redirectLogin();
+        }
+
+        // ========== 批量操作 ==========
+        async function toggleBatchMode() {
+            batchMode = !batchMode;
+            selectedIds.clear();
+            const toolbar = document.getElementById("batch-toolbar");
+            const btn = document.getElementById("batch-btn");
+            toolbar.style.display = batchMode ? "flex" : "none";
+            btn.textContent = batchMode ? "退出批量" : "批量操作";
+            btn.className = batchMode ? "btn-danger" : "btn-outline";
+
+            // 显示/隐藏勾选圆圈
+            document.querySelectorAll(".ak-card-check").forEach(el => {
+                el.style.display = batchMode ? "flex" : "none";
+            });
+            document.querySelectorAll(".ak-card").forEach(el => {
+                el.classList.remove("selected");
+            });
+            updateBatchCount();
+
+            if (batchMode) await loadBatchGroupOptions();
+        }
+
+        function toggleSelect(id, card) {
+            if (selectedIds.has(id)) {
+                selectedIds.delete(id);
+                card.classList.remove("selected");
+                document.getElementById(`check-${id}`).classList.remove("checked");
+            } else {
+                selectedIds.add(id);
+                card.classList.add("selected");
+                document.getElementById(`check-${id}`).classList.add("checked");
+            }
+            updateBatchCount();
+        }
+
+        function updateBatchCount() {
+            document.getElementById("batch-count").textContent = `已选 ${selectedIds.size} 条`;
+        }
+
+        async function loadBatchGroupOptions() {
+            const select = document.getElementById("batch-group-select");
+            select.innerHTML = `<option value="">选择目标分组</option><option value="0">移出分组（未分组）</option>`;
+            try {
+                const res = await fetch("/api/ak/get_akgroup");
+                const data = await res.json();
+                if (data.code === 200 && data.data) {
+                    data.data.forEach(g => {
+                        const opt = document.createElement("option");
+                        opt.value = g.id;
+                        opt.textContent = g.groupname;
+                        select.appendChild(opt);
+                    });
+                }
+            } catch(e) {}
+        }
+
+        async function batchMoveGroup() {
+            if (selectedIds.size === 0) { alert("请先选择密码"); return; }
+            const groupId = document.getElementById("batch-group-select").value;
+            if (groupId === "") { alert("请选择目标分组"); return; }
+
+            const targetGroupId = parseInt(groupId);
+            const addList = Array.from(selectedIds);
+
+            const res = await fetch(`/api/ak/ak_to_akgroup/${targetGroupId}`, {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({add_list: addList, delete_list: []})
+            });
+            const data = await res.json();
+            if (data.code === 200) {
+                await toggleBatchMode();
+                await loadAKs(currentGroupId);
+            } else {
+                alert(data.msg);
+            }
+        }
+
+        // 点击遮罩关闭弹窗
+        document.querySelectorAll(".modal-overlay").forEach(overlay => {
+            overlay.addEventListener("click", function(e) {
+                if (e.target === this) this.style.display = "none";
+            });
+        });
+    </script>
+</body>
+</html>
